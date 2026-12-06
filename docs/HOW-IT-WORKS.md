@@ -82,16 +82,28 @@ secret, the hook returns `{"decision":"block"}` and the prompt is not sent. The 
 the value, and points to the credentials folder from the profile.
 
 What counts as a secret:
-- A key word (`password`, `pass`, `pw`, `kennwort`, `token`, `api key`, `secret`, `consumer_key`, `ikey`/`skey`, also inside
-  names like `DB_PASS`, `access_token`, `secret_key`), then `:`, `=`, `=>`, `is` or `ist`, then a value of 6+ characters with
-  a letter and a digit or symbol. The last part keeps "the password is in the folder" or "pass: true" from blocking.
-- `scheme://user:password@host`, `-----BEGIN … PRIVATE KEY-----`, and known token prefixes (`ghp_`, `sk-`, `AKIA`, …).
+- A key word (`password`, `pass`, `pw`, `kennwort`, `token`, `api key`, `secret`, `passphrase`, `consumer_key`,
+  `ikey`/`skey`, also inside names like `DB_PASS`, `access_token`, `secret_key`), then `:`, `=`, `=>`, `is` or `ist`, then
+  a value of 6+ characters with a letter and a digit or symbol. The last part keeps "the password is in the folder" or
+  "pass: true" from blocking. The long key words (`password`, `passwd`, `passphrase`, `secret`) also count when glued to
+  a prefix, as in `PGPASSWORD` or `DBPASSWORD`. The short ones don't, so "whiskey" or "bypass" never match.
+- `scheme://user:password@host`, `-----BEGIN … PRIVATE KEY-----`, known token prefixes (`ghp_`, `sk-`, `sk_live_`,
+  `hf_`, `npm_`, `AKIA`, …), and login tokens (JWTs, the three-part `eyJ….eyJ….…` strings).
 
 `#nosecretcheck` in the prompt skips the check. Any error in the hook lets the prompt through (fail open), so a bug can
 never lock anyone out.
 
 Tested on a real history of about 5,000 prompts: with the secrets redacted it blocks none of them, so normal talk about
 passwords and keys passes. A 200,000-character paste takes 5 ms.
+
+**In the Antigravity CLI (`agy`)** the same file runs as a `PreInvocation` hook, registered in
+`~/.gemini/config/hooks.json`. It tells the two hosts apart by the payload. `agy` has no hook that runs when a prompt is
+submitted. `PreInvocation` runs just before each model call, after the prompt is already in the conversation's local
+log. Tested: a hook that checks only the newest message blocks that turn, but on the next turn the model quoted the
+blocked message back word for word. So in `agy` the hook reads every user message in the conversation's log
+(`transcriptPath`), and a conversation that holds a secret stays blocked: the message tells the user to start a new one.
+`#nosecretcheck` works per message. Two limits remain. The secret stays in the local log file. A false alarm in an
+earlier message can't be undone; only a new conversation helps.
 
 ## mask_secrets.sh (output filter)
 
@@ -118,9 +130,44 @@ inferred), writes the profile, adds the import line to `~/.claude/CLAUDE.md` aft
 for the current repo and wrap server helpers in the mask. It saves the counts as `baseline.md`, so "check the stack" weeks
 later can compare and point at pieces that never fire.
 
+## gemini (skill) and ask-gemini.js
+
+Lets Claude consult Gemini 4 Neon through the Antigravity CLI. `ask-gemini.js` runs `agy` headless (`--print`, JSON
+output) and returns the reply plus a footer with the conversation ID, so Claude can continue the conversation with
+`-c <id>`. Three things make it safe to call from an agent:
+
+- **Read-only.** `agy` runs in plan mode with a per-call allowlist of read commands (`curl`, `grep`, `cat`, …), passed
+  with `--settings`. In headless mode `agy` can't ask anyone, so an unlisted command is cancelled, and that ends Gemini's
+  whole turn. The tool therefore tells Gemini the rules in a short preamble, and reports `denied_actions` as a WARNING
+  (exit 5).
+- **The model is proven, not assumed.** Only `gemini-4-neon-{low,medium,high,xhigh}` are accepted. After the call, the
+  tool reads the `model` field of every step in Gemini's own log
+  (`~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`). Any other model, or none, gives
+  `UNVERIFIED` and exit 4.
+- **Plain errors.** Timeouts, login and quota problems come back as one line and a non-zero exit.
+
+The skill sets the research routine: Claude researches first, then asks Gemini for gaps, and treats any Gemini number
+without a link as a guess. That rule comes from a blind test of four research questions (a software upgrade, a
+legal question, a technical comparison, a news lookup). Each side won two. No checked fact was wrong on either side.
+Gemini found more practical extras, but stated six figures or claims with no source behind them; Claude stated one.
+
+The installer adds the skill only when `agy` is on PATH. The tool is always copied, which is harmless.
+
+## Antigravity edition (`antigravity/`)
+
+`antigravity/install.sh` installs into `~/.gemini/config/` (or `ANTIGRAVITY_HOME`): four skills (`wrap`, `why`,
+`draft`, `review-loop`), the statusline, the secret-blocking hook (above) and, if `~/.gemini/GEMINI.md` is missing or
+empty, a starter `GEMINI.md`. Each path was checked against a real `agy` 1.5.25: it loads skills from
+`~/.gemini/config/skills/`, rules from `~/.gemini/GEMINI.md`, and hooks from `~/.gemini/config/hooks.json`.
+`review-loop` uses `invoke_subagent` with the built-in `research` type and the `pro` model. The statusline reads `agy`'s
+statusline payload, which was captured from a live session (`model`, `context_window`,
+`quota.{gemini,3p}-{5h,weekly}`). With `AGY_STATUSLINE_DEBUG=1` it saves the raw payload to the temp folder. That
+payload includes the account's email address, so delete it when done.
+
 ## install.sh
 
-Copies `core/` into `~/.claude` (skills, agent, hook) and `~/.claude/cheap_stack/` (tools, templates). Unchanged files are
+Copies `core/` into `~/.claude` (skills, agent, hook) and `~/.claude/cheap_stack/` (tools, templates). The `gemini` skill
+is skipped when `agy` is not on PATH. Unchanged files are
 skipped; a changed file is backed up as `<file>.bak-<timestamp>` before it is replaced. It registers the hook as the first
 `UserPromptSubmit` entry in `settings.json` with this machine's Node and home paths, after a backup, only if it is not there
 yet. It ends with the self-tests. Running it twice changes nothing. `CHEAP_STACK_HOME=<dir>` installs somewhere else, which

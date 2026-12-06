@@ -32,11 +32,14 @@ echo "Installing cheap_stack into $DEST"
 for d in "$SRC"/skills/*/; do
   s="$(basename "$d")"
   if [ -d "$DEST/cheap_stack/disabled/$s" ]; then echo "  disabled $s (in $DEST/cheap_stack/disabled, left alone)"; continue; fi
+  if [ "$s" = gemini ] && ! command -v agy >/dev/null; then
+    echo "  skip     gemini (needs the Antigravity CLI, agy; install it, then run this again)"; continue
+  fi
   put "$d/SKILL.md" "$DEST/skills/$s/SKILL.md"
 done
 put "$SRC/agents/fable-reviewer.md" "$DEST/agents/fable-reviewer.md"
 put "$SRC/hooks/block-secrets-in-prompt.js" "$DEST/hooks/block-secrets-in-prompt.js"
-for f in mine_history.js mask_secrets.sh; do put "$SRC/tools/$f" "$DEST/cheap_stack/tools/$f"; done
+for f in mine_history.js mask_secrets.sh ask-gemini.js; do put "$SRC/tools/$f" "$DEST/cheap_stack/tools/$f"; done
 for f in "$SRC"/templates/*; do put "$f" "$DEST/cheap_stack/templates/$(basename "$f")"; done
 
 echo "Registering the secret-blocking hook in $DEST/settings.json"
@@ -66,6 +69,7 @@ JS
 echo "Self-tests"
 "$NODE" "$DEST/hooks/block-secrets-in-prompt.js" --selftest
 "$NODE" "$DEST/cheap_stack/tools/mine_history.js" --selftest
+"$NODE" "$DEST/cheap_stack/tools/ask-gemini.js" --selftest
 if command -v perl >/dev/null; then bash "$DEST/cheap_stack/tools/mask_secrets.sh" --selftest; fi
 
 echo

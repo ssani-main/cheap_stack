@@ -13,7 +13,8 @@ credentials live, never their values.
 
 `~/.claude/skills/{wrap,why,draft,fable-review-loop}/SKILL.md`, `~/.claude/hooks/block-secrets-in-prompt.js` and
 `~/.claude/cheap_stack/tools/` must exist, and `~/.claude/settings.json` must have the hook under `UserPromptSubmit`.
-A skill folder under `~/.claude/cheap_stack/disabled/` counts as deliberately off, not missing. Missing: tell the user to
+A skill folder under `~/.claude/cheap_stack/disabled/` counts as deliberately off, not missing. The `gemini` skill is
+optional: the installer adds it only when the Antigravity CLI (`agy`) is on PATH. Missing: tell the user to
 run `bash install.sh` from the cheap_stack repo, and stop. Delete any leftover `~/.claude/cheap_stack/tmp/` from an earlier
 run. If `node` is not on PATH, use the Node path the installer printed in the hook command in `settings.json`.
 A profile already exists: this is an update. Back it up (`profile.md.bak-<date>`), edit it in place, keep what the user
@@ -42,6 +43,7 @@ Map what you found to the pieces and let the user pick (AskUserQuestion, multi-s
 | Many "write a message for…", "what should I reply" | draft |
 | Any secret-looking prompt, or server/SQL helper scripts | the hook (always on) and the mask |
 | Many "how long", "is it done" | the long-run progress rule (in the profile) |
+| Many "ask gemini", "second opinion", or research questions, and `agy` is installed | gemini |
 
 A piece the user doesn't want: move its folder from `~/.claude/skills/<name>` to `~/.claude/cheap_stack/disabled/<name>`
 (say which). Skills there don't trigger, and `install.sh` leaves them off on updates. Only move cheap_stack's own skills:
@@ -86,7 +88,7 @@ check that output and exit code are unchanged. Never mask a script used for bina
 ## 7. Finish
 
 - Run `node ~/.claude/hooks/block-secrets-in-prompt.js --selftest` and `bash ~/.claude/cheap_stack/tools/mask_secrets.sh
-  --selftest`.
+  --selftest` (and `node ~/.claude/cheap_stack/tools/ask-gemini.js --selftest` if gemini is installed).
 - Save the step 2 summary as `~/.claude/cheap_stack/baseline.md`, dated: the counts and the repeated short phrases, no
   other prompt text.
 - Tell the user what was installed, what to say to use each piece ("update whats necessary" at the end of a block, "what did

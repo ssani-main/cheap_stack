@@ -3,11 +3,11 @@
 A small Claude Code stack that fits itself to you. It reads your own prompt history, finds what you keep repeating ("did you
 test it?", "what did we do yesterday?", "how long is it gonna be?"), and installs only the pieces that remove those repeats.
 
-It has five skills (one of them sets the stack up for you), a routine for code changes, a hook that stops pasted secrets, a filter that hides secrets in server
+It has five skills (one of them sets the stack up for you), an optional sixth that lets Claude consult Gemini, a routine for code changes, a hook that stops pasted secrets, a filter that hides secrets in server
 output, and one profile file with everything personal.
 
 "Cheap" is the point. [pstack](https://github.com/cursor/plugins/tree/main/pstack), which inspired it, is about 4,000 lines
-and runs 10 to 15 sub-agents for one feature. cheap_stack is about 630 lines including the installer and the tests. The only sub-agent it starts on its own is one
+and runs 10 to 15 sub-agents for one feature. cheap_stack is about 750 lines including the installer and the tests, plus about 220 for the optional Gemini bridge. The only sub-agent it starts on its own is one
 reviewer for larger changes.
 
 - [Quick start](#quick-start)
@@ -48,6 +48,7 @@ profile. That's it. From then on you talk the way you always do.
 | **why** | skill | "whats this commit, is it really needed?", answers that sound sure without evidence |
 | **draft** | skill | "write a short message for my colleague", "make it shorter, write like I do" |
 | **fable-review-loop** | skill + read-only reviewer agent | "review this before we ship" |
+| **gemini** (optional) | skill + `ask-gemini.js` | "ask gemini", "get a second opinion", research nobody double-checked |
 | **block-secrets-in-prompt** | hook | passwords and keys pasted into chat |
 | **mask_secrets.sh** | output filter | keys printed by server output (crontab, env files, settings tables) |
 | **profile** | one file | your name, languages, tone, notes places, time tracker, read-only systems |
@@ -67,6 +68,7 @@ skill directly: `/wrap`, `/why`, `/draft`, `/fable-review-loop`, `/cheap-setup`.
 | "whats this commit?", "is this really needed?" | why | An answer with evidence, marked by how sure it is |
 | "write a message for Anna", "what should I reply?" | draft | A paste-ready message in your voice |
 | "review this", "fable review it" | fable-review-loop | Findings checked against the code, fixed, sorted |
+| "ask gemini …", "get a second opinion from gemini" | gemini | Gemini 4 Neon's reply, model verified, with an ID to continue |
 | a prompt with a password in it | the hook | Blocked before it is sent |
 | "check the stack" (after a few weeks) | cheap-setup | Your counts now vs your baseline |
 
@@ -276,6 +278,25 @@ reviewer on the Fable model reads the change and reports. Your session then chec
 the confirmed ones, tests, and reports them as Act on, Consider, Noted or Dismissed. To use a different model, change
 `model:` in `~/.claude/agents/fable-reviewer.md`.
 
+### gemini: a second opinion from Gemini 4 Neon
+
+**Use it** with "ask gemini", "check this with gemini", "get a second opinion". It needs the Antigravity CLI (`agy`),
+signed in; without it the installer skips the skill. Claude calls `ask-gemini.js`, which runs `agy` read-only and
+proves from Gemini's own log that Gemini 4 Neon answered:
+
+```
+> ask gemini whether this migration plan misses anything
+
+Gemini's review: 2 gaps. (1) ... (2) ...
+[gemini conversation: 2b57b458-... · model verified: gemini-4-neon-high on all 7 model steps · 35052 tokens · 247s]
+```
+
+**For research,** Claude leads and Gemini checks: Claude researches with sources first, then asks Gemini what's
+missing, outdated or wrong. Any Gemini number without a link is treated as a guess. This comes from a blind four-question
+test: each side won two and neither got a checked fact wrong, but Gemini stated six unsourced figures or claims as fact.
+Gemini is read-only (it can search, fetch pages and read files, never edit), and everything sent goes to Google, so
+secrets never go in.
+
 ### The secret blocker (hook)
 
 Nothing to do. A prompt that looks like it contains a password, key or token is blocked before it is sent.
@@ -284,6 +305,8 @@ Nothing to do. A prompt that looks like it contains a password, key or token is 
 - **False alarm:** add `#nosecretcheck` anywhere in the prompt.
 - **What passes:** talking about passwords is fine ("the password is in the folder", "rotate the API key",
   `password: ********`).
+- **In `agy`:** the same blocker runs there (see [Antigravity CLI](#antigravity-cli-agy)). A blocked conversation stays
+  blocked, so start a new one.
 
 ### The output mask
 
@@ -359,7 +382,7 @@ that isn't from cheap_stack alone and prints `SKIP`. Move yours away, or run `ba
 **Uninstall:**
 1. If setup piped any of your scripts through the mask, restore them from their backups first. Otherwise they break
    when the mask is gone.
-2. Delete `~/.claude/skills/{wrap,why,draft,fable-review-loop,cheap-setup}`, `~/.claude/agents/fable-reviewer.md`,
+2. Delete `~/.claude/skills/{wrap,why,draft,fable-review-loop,cheap-setup,gemini}`, `~/.claude/agents/fable-reviewer.md`,
    `~/.claude/hooks/block-secrets-in-prompt.js` and `~/.claude/cheap_stack/`.
 3. Remove the hook entry from `~/.claude/settings.json` (a backup from install is next to it).
 4. Remove the `@~/.claude/cheap_stack/profile.md` line from `~/.claude/CLAUDE.md`, and any section setup added to a
@@ -369,10 +392,12 @@ that isn't from cheap_stack alone and prints `SKIP`. Move yours away, or run `ba
 ## Test
 
 ```bash
-node core/hooks/block-secrets-in-prompt.js --selftest   # 13 blocked, 14 allowed
+node core/hooks/block-secrets-in-prompt.js --selftest   # 20 blocked, 18 allowed, 5 agy cases
 node core/tools/mine_history.js --selftest
+node core/tools/ask-gemini.js --selftest                # no agy needed
 bash core/tools/mask_secrets.sh --selftest              # 24 cases
 CHEAP_STACK_HOME=/tmp/cs-test/.claude bash install.sh   # a dry install somewhere harmless; run it twice
+ANTIGRAVITY_HOME=/tmp/agy-test bash antigravity/install.sh   # the same for the agy edition
 ```
 
 End to end, the hook: `claude -p "test login pass : FakeZz9Test42"` must print "operation blocked by hook", and the value
@@ -386,18 +411,33 @@ An Antigravity-native edition lives under `antigravity/` (leaving Claude Code's 
 bash antigravity/install.sh
 ```
 
-This installs four Antigravity skills into `~/.gemini/config/skills/` (`wrap`, `why`, `draft`, and `review-loop` using the built-in read-only `research` subagent on `pro`), a starter `~/.gemini/GEMINI.md` template if you don't have one yet, and a live quota/context statusline script (`agy-statusline.js` / `.cmd`). To enable the statusline inside `agy`, run the `/statusline ...` command printed by the installer.
+It installs:
+- four skills into `~/.gemini/config/skills/`: `wrap`, `why`, `draft`, and `review-loop`, which uses the built-in
+  read-only `research` subagent on `pro`;
+- the secret blocker as a `PreInvocation` hook in `~/.gemini/config/hooks.json`, next to any hooks you already have;
+- a starter `~/.gemini/GEMINI.md`, if you have none or yours is empty;
+- a live quota and context statusline (`agy-statusline.js` / `.cmd`). To turn it on, run the `/statusline ...` command
+  the installer prints.
+
+These paths were checked against a real `agy` 1.5.25. **The blocker works differently here.** `agy` has no hook that
+runs when you submit a prompt, so the prompt is already in the conversation's local log when the check runs. The model
+never sees it on that turn. But it would be resent on the next turn, so the whole conversation stays blocked and you
+start a new one (`agy` without `-c`/`-r`).
+
+The statusline's `AGY_STATUSLINE_DEBUG=1` saves the raw payload to your temp folder. It contains your account email:
+delete the file when done.
 
 ## Repo layout
 
 ```
 install.sh              copies core/ into ~/.claude, registers the hook, runs the self-tests
-core/skills/            wrap, why, draft, fable-review-loop, cheap-setup
+core/skills/            wrap, why, draft, fable-review-loop, cheap-setup, gemini (only installed when agy exists)
 core/agents/            fable-reviewer (read-only)
 core/hooks/             block-secrets-in-prompt.js
-core/tools/             mine_history.js, mask_secrets.sh
+core/tools/             mine_history.js, mask_secrets.sh, ask-gemini.js
 core/templates/         profile.md, ship.md (filled by /cheap-setup)
 antigravity/            Antigravity CLI (agy) edition: install.sh, skills/, tools/agy-statusline.*, templates/GEMINI.md
+                        (its hook is core/hooks/block-secrets-in-prompt.js, shared with Claude Code)
 profiles/example/       one real profile, anonymized: profile, ship routine, project rules
 docs/                   HOW-IT-WORKS.md, EVIDENCE.md
 ```
@@ -408,7 +448,12 @@ docs/                   HOW-IT-WORKS.md, EVIDENCE.md
   blocker stops. Check what else is registered under `UserPromptSubmit`.
 - A multi-line secret in an env file only has its first line masked.
 - The mask covers stdout only. For stderr, put `2>&1` inside the remote command.
-- The skills were tested on one person's setup on Windows. macOS and Linux should work (bash, Node, Perl) but are untested.
+- The skills were tested on one person's setup on Windows. On Linux (Arch), both installers and all self-tests pass, and
+  the `agy` paths, hook and statusline were checked against a live `agy`. The skills' behaviour in real Linux sessions
+  is untested, and so is macOS.
+- In `agy`, a blocked secret stays in that conversation's local log, and a false alarm in an earlier message can only be
+  cleared by starting a new conversation.
+- `ask-gemini.js` passes the prompt on the command line. On Windows that caps it at about 30,000 characters.
 
 ## Credits
 
