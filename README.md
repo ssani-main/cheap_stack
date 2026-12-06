@@ -294,8 +294,8 @@ Gemini's review: 2 gaps. (1) ... (2) ...
 **For research,** Claude leads and Gemini checks: Claude researches with sources first, then asks Gemini what's
 missing, outdated or wrong. Any Gemini number without a link is treated as a guess. This comes from a blind four-question
 test: each side won two and neither got a checked fact wrong, but Gemini stated six unsourced figures or claims as fact.
-Gemini is read-only (it can search, fetch pages and read files, never edit), and everything sent goes to Google, so
-secrets never go in.
+Gemini runs read-only: it can search, fetch pages and read files, and its command list leaves out anything that edits.
+`curl` could still write a file, which its instructions forbid. Everything sent goes to Google, so secrets never go in.
 
 ### The secret blocker (hook)
 
@@ -388,11 +388,14 @@ that isn't from cheap_stack alone and prints `SKIP`. Move yours away, or run `ba
 4. Remove the `@~/.claude/cheap_stack/profile.md` line from `~/.claude/CLAUDE.md`, and any section setup added to a
    `CLAUDE.local.md`.
 5. Delete the `*.bak-<timestamp>` files the installer left, once you don't need them.
+6. **Antigravity edition:** delete `~/.gemini/config/skills/{wrap,why,draft,review-loop}`, `~/.gemini/config/tools/agy-statusline.*`
+   and `~/.gemini/config/hooks/block-secrets-in-prompt.js`. Remove the `cheap-stack-secrets` entry from
+   `~/.gemini/config/hooks.json` (a backup is next to it), and clear the `/statusline` setting in `agy` if you turned it on.
 
 ## Test
 
 ```bash
-node core/hooks/block-secrets-in-prompt.js --selftest   # 20 blocked, 18 allowed, 5 agy cases
+node core/hooks/block-secrets-in-prompt.js --selftest   # 20 blocked, 31 allowed, 6 agy cases, worst-case timing
 node core/tools/mine_history.js --selftest
 node core/tools/ask-gemini.js --selftest                # no agy needed
 bash core/tools/mask_secrets.sh --selftest              # 24 cases

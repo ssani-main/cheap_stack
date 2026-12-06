@@ -53,8 +53,8 @@ Options: `-m <model>` (default `gemini-4-neon-high`; also `-low`, `-medium`, `-x
 - Simple calls take 5–60 s; research calls take 2–5 minutes. Give the Bash call a timeout of at least `-t` + 60
   seconds, or run it in the background.
 - Keep the conversation ID from the footer and pass it with `-c` for follow-ups. Gemini keeps the earlier context.
-- Gemini's tools are `search_web`, file reading, and `run_command` limited to a read-only allowlist (curl,
-  git ls-remote, grep, rg, head, tail, sort, uniq, wc, cut, jq, cat, ls, echo). Any other command is denied, and a
+- Gemini's tools are `search_web`, file reading, and `run_command` limited to an allowlist of read commands (curl,
+  grep, head, tail, wc, cut, jq, cat, ls, echo). Any other command is denied, and a
   denial **ends Gemini's turn**: the tool prints a WARNING and exits 5. Continue with `-c <id>` and ask it to finish
   without that command.
 - Gemini often mentions an `implementation_plan.md` it saved in its own folder. That's harmless; ignore it.
@@ -80,4 +80,7 @@ The tool exits non-zero with `ask-gemini: <reason>`.
 - `agy not found` → the Antigravity CLI isn't installed or isn't on PATH; tell the user.
 - `print timeout` → raise `-t` or narrow the question.
 - `not a Gemini 4 Neon model` → use one of the four Neon models.
+- `Blocked: … looks like it contains a secret` → cheap_stack's secret blocker also runs inside `agy`. Remove the
+  secret from what you send. The blocked conversation stays blocked, so start a new one (drop `-c`).
+- Exit 2 → bad usage (a missing option value, a `-t` that isn't a whole number, a `-c` that isn't an ID).
 - Login or quota errors → tell the user; they fix it in Antigravity (`agy usage`).

@@ -93,8 +93,16 @@ What counts as a secret:
 `#nosecretcheck` in the prompt skips the check. Any error in the hook lets the prompt through (fail open), so a bug can
 never lock anyone out.
 
+Values that only point at a secret pass: `{{secret:NAME}}` (credential brokers), `$VAR`, `${VAR}`, `%VAR%`, masks
+like `********`. Trailing sentence punctuation is ignored, and dots and underscores don't count as symbols, so "the
+token is expired." and code like `password: req.body.password` pass. A token prefix only counts when a digit follows,
+so a CSS class like `sk-loading-spinner-wrapper` passes.
+
 Tested on a real history of about 5,000 prompts: with the secrets redacted it blocks none of them, so normal talk about
-passwords and keys passes. A 200,000-character paste takes 5 ms.
+passwords and keys passes. After the patterns were widened in December 2026 it was re-run on a second history of 2,769
+prompts: nothing new is blocked, and one false alarm (a `{{secret:…}}` reference) now passes. Every pattern has a length
+cap, so no input is slow: the self-test checks crafted 200,000-character inputs, which used to take about 20 seconds,
+finish well under a second. A normal 200,000-character paste takes a few milliseconds.
 
 **In the Antigravity CLI (`agy`)** the same file runs as a `PreInvocation` hook, registered in
 `~/.gemini/config/hooks.json`. It tells the two hosts apart by the payload. `agy` has no hook that runs when a prompt is
@@ -137,14 +145,16 @@ output) and returns the reply plus a footer with the conversation ID, so Claude 
 `-c <id>`. Three things make it safe to call from an agent:
 
 - **Read-only.** `agy` runs in plan mode with a per-call allowlist of read commands (`curl`, `grep`, `cat`, …), passed
-  with `--settings`. In headless mode `agy` can't ask anyone, so an unlisted command is cancelled, and that ends Gemini's
-  whole turn. The tool therefore tells Gemini the rules in a short preamble, and reports `denied_actions` as a WARNING
-  (exit 5).
+  with `--settings`. `agy` matches the start of the command line, so options are not checked. Commands that can run a
+  program or write a file through an option (`git ls-remote --upload-pack`, `rg --pre`, `sort -o`, `uniq`) are left out.
+  `curl` stays because research needs it; it could write a file with `-o`, which the preamble forbids. In headless mode
+  `agy` can't ask anyone, so an unlisted command is cancelled, and that ends Gemini's whole turn. The tool therefore
+  tells Gemini the rules in a short preamble, and reports `denied_actions` as a WARNING (exit 5).
 - **The model is proven, not assumed.** Only `gemini-4-neon-{low,medium,high,xhigh}` are accepted. After the call, the
-  tool reads the `model` field of every step in Gemini's own log
+  tool reads the `model` field of each step of the latest turn in Gemini's own log
   (`~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`). Any other model, or none, gives
-  `UNVERIFIED` and exit 4.
-- **Plain errors.** Timeouts, login and quota problems come back as one line and a non-zero exit.
+  `UNVERIFIED` and exit 4. Earlier turns don't count, so a conversation can switch between Neon levels.
+- **Plain errors.** Timeouts, login and quota problems come back as one line and exit 1; bad usage is exit 2.
 
 The skill sets the research routine: Claude researches first, then asks Gemini for gaps, and treats any Gemini number
 without a link as a guess. That rule comes from a blind test of four research questions (a software upgrade, a

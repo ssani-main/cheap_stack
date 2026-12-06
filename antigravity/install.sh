@@ -12,6 +12,7 @@ FORCE=""; [ "${1:-}" = "--force" ] && FORCE=1
 NODE="$(command -v node || true)"
 [ -z "$NODE" ] && [ -x /c/node/node.exe ] && NODE=/c/node/node.exe
 [ -z "$NODE" ] && { echo "Node.js 16 or newer is required (the secret-blocking hook and the statusline run on it)."; exit 1; }
+"$NODE" -e 'process.exit(+process.versions.node.split(".")[0] >= 16 ? 0 : 1)' || { echo "Node.js 16 or newer is required."; exit 1; }
 winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) HOOK_NODE="$(winpath "$NODE")" ;; *) HOOK_NODE="node"; command -v node >/dev/null || HOOK_NODE="$NODE" ;; esac
 
@@ -54,7 +55,10 @@ const q = p => (/\s/.test(p) ? `"${p}"` : p);
 const cmd = `${q(node.replace(/\\/g, '/'))} ${q(path.join(dir, 'hooks', 'block-secrets-in-prompt.js').replace(/\\/g, '/'))}`;
 const raw = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/^﻿/, '').trim() : '';
 let h;
-try { h = JSON.parse(raw || '{}'); } catch (e) {
+try {
+  h = JSON.parse(raw || '{}');
+  if (!h || typeof h !== 'object' || Array.isArray(h)) throw new Error('it must hold a JSON object');
+} catch (e) {
   console.error(`  ERROR    ${file} is not plain JSON (${e.message}). Fix it, or add this by hand:`);
   console.error(`           "cheap-stack-secrets": { "PreInvocation": [ { "type": "command", "command": ${JSON.stringify(cmd)}, "timeout": 10 } ] }`);
   process.exit(1);
