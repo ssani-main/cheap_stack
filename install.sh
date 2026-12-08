@@ -39,7 +39,7 @@ for d in "$SRC"/skills/*/; do
 done
 put "$SRC/agents/fable-reviewer.md" "$DEST/agents/fable-reviewer.md"
 put "$SRC/hooks/block-secrets-in-prompt.js" "$DEST/hooks/block-secrets-in-prompt.js"
-for f in mine_history.js mask_secrets.sh ask-gemini.js; do put "$SRC/tools/$f" "$DEST/cheap_stack/tools/$f"; done
+for f in mine_history.js mask_secrets.sh ask-gemini.js session_digest.js; do put "$SRC/tools/$f" "$DEST/cheap_stack/tools/$f"; done
 for f in "$SRC"/templates/*; do put "$f" "$DEST/cheap_stack/templates/$(basename "$f")"; done
 
 echo "Registering the secret-blocking hook in $DEST/settings.json"
@@ -70,6 +70,7 @@ echo "Self-tests"
 "$NODE" "$DEST/hooks/block-secrets-in-prompt.js" --selftest
 "$NODE" "$DEST/cheap_stack/tools/mine_history.js" --selftest
 "$NODE" "$DEST/cheap_stack/tools/ask-gemini.js" --selftest
+"$NODE" "$DEST/cheap_stack/tools/session_digest.js" --selftest
 if command -v perl >/dev/null; then bash "$DEST/cheap_stack/tools/mask_secrets.sh" --selftest; fi
 
 echo

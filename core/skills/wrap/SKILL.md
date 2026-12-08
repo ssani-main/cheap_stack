@@ -37,6 +37,32 @@ Often said mid-work. Do the steps, then carry on with whatever else the same pro
    Notes:   <file paths updated>
    Time:    <entries logged, or "not tracked">
    ```
+6. **Gemini walkthrough**, only when the profile's "Session notes" says `Gemini walkthrough: yes` or the prompt asks for
+   it, and only when the `gemini` skill is installed. Gemini 4 Neon reads the whole session log and explains it in
+   detail, so the user gets an account from a second model, not Claude's own summary. Run it before writing the reply.
+   The log goes to Google: if the session touched someone else's code or data and the user hasn't said that's fine, ask
+   first. Run these lines as they are, unindented, with a 600000 ms Bash timeout:
+
+```bash
+set -o pipefail; D=~/.claude/cheap_stack/tmp/walkthrough-$(date +%s); mkdir -p "$D"; trap 'rm -rf "$D"' EXIT
+node ~/.claude/cheap_stack/tools/session_digest.js | bash ~/.claude/cheap_stack/tools/mask_secrets.sh > "$D/session.md" &&
+[ -s "$D/session.md" ] && cat <<'EOF' | node ~/.claude/cheap_stack/tools/ask-gemini.js -t 480 -d "$D" -
+session.md in this folder is the log of a Claude Code session (user prompts, Claude's replies, tool calls, shortened
+tool results; times in UTC). Explain to the user, in detail and in <reply language from the profile>, everything
+that was done since the session began: per request, what they asked, what Claude did step by step and why, what
+came out, which files, commits or systems changed, and what is still open or risky. Simple version first, then the
+technical detail. Use only what the log shows; say where it is cut short or unclear. Don't invent steps.
+EOF
+```
+
+   **Reply order:** the resume block from step 5, Gemini's explanation in full, a short "Checked:" line with anything it
+   got wrong or left out (you were there; correct it, don't hide it), then `Ask Gemini more: agy -r <conversation id>`.
+   If the footer says UNVERIFIED, the digest failed or the call failed, say so; the save above still counts.
+   Whenever this step applied (also when the user declined sending the log, or the call failed), run `agy usage` and
+   end the wrap part of the reply with the Gemini rows only, reset times in local time
+   (`date -d <iso> '+%a %d %b %H:%M'`), e.g.
+   `Gemini:  95% of weekly left (resets Sun 13 Dec 14:57) · 99% of 5-hour left (resets 16:16)`.
+   If `agy usage` fails, write `Gemini:  quota unknown (<error>)`. Then carry on with the rest of the prompt.
 
 ## Resume ("what did we do yesterday?")
 

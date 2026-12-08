@@ -437,7 +437,7 @@ install.sh              copies core/ into ~/.claude, registers the hook, runs th
 core/skills/            wrap, why, draft, fable-review-loop, cheap-setup, gemini (only installed when agy exists)
 core/agents/            fable-reviewer (read-only)
 core/hooks/             block-secrets-in-prompt.js
-core/tools/             mine_history.js, mask_secrets.sh, ask-gemini.js
+core/tools/             mine_history.js, mask_secrets.sh, ask-gemini.js, session_digest.js
 core/templates/         profile.md, ship.md (filled by /cheap-setup)
 antigravity/            Antigravity CLI (agy) edition: install.sh, skills/, tools/agy-statusline.*, templates/GEMINI.md
                         (its hook is core/hooks/block-secrets-in-prompt.js, shared with Claude Code)

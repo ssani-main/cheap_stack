@@ -148,7 +148,8 @@ process.stdin.on('data', d => raw += d).on('end', () => {
       return;
     }
     const prompt = String(payload.prompt || '');                                     // Claude Code
-    if (prompt.includes('#nosecretcheck')) return;
+    // A background agent's report arrives as a prompt; it was never typed, and blocking it loses the report.
+    if (prompt.includes('#nosecretcheck') || prompt.startsWith('<task-notification>')) return;
     const what = findSecret(prompt);
     if (!what) return;
     process.stdout.write(JSON.stringify({
