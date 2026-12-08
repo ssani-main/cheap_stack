@@ -38,7 +38,9 @@ Often said mid-work. Do the steps, then carry on with whatever else the same pro
    Time:    <entries logged, or "not tracked">
    ```
 6. **Gemini walkthrough**, only when the profile's "Session notes" says `Gemini walkthrough: yes` or the prompt asks for
-   it, and only when the `gemini` skill is installed. Gemini 4 Neon reads the whole session log and explains it in
+   it, and only when the `gemini` skill is installed. If that line names exceptions (`yes, except <projects>`) and the
+   session worked on one of them, skip it without asking and write `Walkthrough: skipped (<project>, per profile)`;
+   the quota line below still comes. Gemini 4 Neon reads the whole session log and explains it in
    detail, so the user gets an account from a second model, not Claude's own summary. Run it before writing the reply.
    The log goes to Google: if the session touched someone else's code or data and the user hasn't said that's fine, ask
    first. Run these lines as they are, unindented, with a 600000 ms Bash timeout:
@@ -58,7 +60,7 @@ EOF
    **Reply order:** the resume block from step 5, Gemini's explanation in full, a short "Checked:" line with anything it
    got wrong or left out (you were there; correct it, don't hide it), then `Ask Gemini more: agy -r <conversation id>`.
    If the footer says UNVERIFIED, the digest failed or the call failed, say so; the save above still counts.
-   Whenever this step applied (also when the user declined sending the log, or the call failed), run `agy usage` and
+   Whenever this step applied (also when it was skipped by an exception, the user declined, or the call failed), run `agy usage` and
    end the wrap part of the reply with the Gemini rows only, reset times in local time
    (`date -d <iso> '+%a %d %b %H:%M'`), e.g.
    `Gemini:  95% of weekly left (resets Sun 13 Dec 14:57) · 99% of 5-hour left (resets 16:16)`.

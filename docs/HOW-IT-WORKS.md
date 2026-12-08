@@ -16,7 +16,7 @@ session.
 
 ## wrap (skill)
 
-**Save** does five things, in this order:
+**Save** does up to six things, in this order:
 1. **Time.** Only when the profile names a time-tracking command for this project. One entry per block. The block starts
    when the work started, never before the last logged end, and skips time the user was away. It checks what is already
    logged first, because a simple tracker may have no overlap check.
@@ -29,6 +29,18 @@ session.
    remote deploy, import or database write.
 4. **Git.** Shows branch and status. No commit or push unless the same prompt asks.
 5. **Resume block** in chat: done, state, running, next step, notes, time.
+6. **Gemini walkthrough** (optional). With `Gemini walkthrough: yes` in the profile and the `gemini` skill installed,
+   Gemini 4 Neon reads the whole session and explains it in detail, so the user gets an account from a second model,
+   not Claude's own summary. `session_digest.js` turns the transcript (`~/.claude/projects/<dir>/<session-id>.jsonl`)
+   into a readable log: prompts, replies, tool calls with their edit text, and shortened results. Hidden system notes
+   and sub-agent turns are dropped, and compaction summaries are labelled as such. Any block the secret hook's detector
+   flags is withheld whole, checked on the full text before shortening, and the log then goes through
+   `mask_secrets.sh`. Above 300,000 characters tool output is cut shorter, while prompts and replies stay complete.
+   The command stops before calling Gemini if the log is empty or failed, and always deletes its temp folder. Claude
+   adds a "Checked:" line with corrections and the `agy -r <id>` to keep asking Gemini. The reply ends with the
+   Gemini quota from `agy usage`, in local time. `yes, except <projects>` skips the walkthrough (not the quota line)
+   for those projects. Use it for projects whose data must not go to Google. A walkthrough costs about 35,000
+   tokens for a short session; a long one costs a few percent of the weekly allowance.
 
 **Resume** reads the same places, then checks them against git (`git fetch` first). When pushes are squashed or rebased, a
 missing SHA is compared by subject or diff, and it never re-pushes to "fix" it.
@@ -90,7 +102,9 @@ What counts as a secret:
 - `scheme://user:password@host`, `-----BEGIN … PRIVATE KEY-----`, known token prefixes (`ghp_`, `sk-`, `sk_live_`,
   `hf_`, `npm_`, `AKIA`, …), and login tokens (JWTs, the three-part `eyJ….eyJ….…` strings).
 
-`#nosecretcheck` in the prompt skips the check. Any error in the hook lets the prompt through (fail open), so a bug can
+`#nosecretcheck` in the prompt skips the check. So does a prompt that starts with `<task-notification>`: that is a
+background agent's report, which Claude Code delivers as a prompt. Nobody typed it, and blocking it loses the report (a
+review that quoted example secrets was lost that way). Any error in the hook lets the prompt through (fail open), so a bug can
 never lock anyone out.
 
 Values that only point at a secret pass: `{{secret:NAME}}` (credential brokers), `$VAR`, `${VAR}`, `%VAR%`, masks

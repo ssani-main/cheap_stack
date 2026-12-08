@@ -18,17 +18,23 @@ const WITHHELD = '[withheld: looked like it held a secret]';
 const safeCut = (s, n = Infinity) => (findSecret(s) ? WITHHELD : cut(s, n));
 const text = c => (typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => (x.type === 'text' ? x.text : '')).join('\n') : '');
 
-function toolCall(u) {
+// Tool-text limits. Above MAX_CHARS the log is rebuilt with SHORT: tool output is most of a long session's size, so
+// prompts and Claude's replies stay whole and only tool details shrink.
+const FULL = { what: 600, old: 400, neu: 1200, write: 1500, result: 800 };
+const SHORT = { what: 200, old: 150, neu: 300, write: 300, result: 150 };
+const MAX_CHARS = 300000;
+
+function toolCall(u, L) {
   const i = u.input || {};
   // Raw string values, not JSON: JSON escapes quotes (password=\"…\"), which the detector would miss.
   if (findSecret(Object.values(i).filter(v => typeof v === 'string').join('\n'))) return `[tool ${u.name}] ${WITHHELD}`;
   const what = i.command || i.file_path || i.pattern || i.prompt || i.query || i.url || JSON.stringify(i);
-  const body = i.new_string != null ? `\n  - old: ${cut(i.old_string || '', 400)}\n  + new: ${cut(i.new_string, 1200)}`
-    : i.content != null ? `\n${cut(i.content, 1500)}` : '';
-  return `[tool ${u.name}]${i.description ? ` ${i.description}:` : ''} ${cut(String(what), 600)}${body}`;
+  const body = i.new_string != null ? `\n  - old: ${cut(i.old_string || '', L.old)}\n  + new: ${cut(i.new_string, L.neu)}`
+    : i.content != null ? `\n${cut(i.content, L.write)}` : '';
+  return `[tool ${u.name}]${i.description ? ` ${i.description}:` : ''} ${cut(String(what), L.what)}${body}`;
 }
 
-function digest(records) {
+function digest(records, L = FULL) {
   const out = [];
   for (const r of records) {
     if (r.isSidechain || r.isMeta || !r.message || !['user', 'assistant'].includes(r.type)) continue;
@@ -41,11 +47,16 @@ function digest(records) {
         const who = r.isCompactSummary ? 'SESSION SUMMARY (written when the context was compacted, not a user request)' : 'USER';
         if (p && !p.startsWith('<command-') && !p.startsWith('<local-command')) out.push(`\n## ${t} ${who}\n${safeCut(p, 4000)}`);
       } else if (b.type === 'text' && String(b.text || '').trim()) out.push(`\n## ${t} CLAUDE\n${safeCut(b.text.trim())}`);
-      else if (b.type === 'tool_use') out.push(toolCall(b));
-      else if (b.type === 'tool_result') out.push(`[result${b.is_error ? ' ERROR' : ''}] ${safeCut(clean(text(b.content)), 800)}`);
+      else if (b.type === 'tool_use') out.push(toolCall(b, L));
+      else if (b.type === 'tool_result') out.push(`[result${b.is_error ? ' ERROR' : ''}] ${safeCut(clean(text(b.content)), L.result)}`);
     }
   }
-  return out.join('\n') + '\n';
+  const d = out.join('\n') + '\n';
+  if (L === FULL && d.length > MAX_CHARS) {
+    return `[Note: long session. Tool calls and results are cut shorter than usual (results to ${SHORT.result} chars) ` +
+      'to keep this log readable; prompts and replies are complete.]\n' + digest(records, SHORT);
+  }
+  return d;
 }
 
 if (process.argv.includes('--selftest')) {
@@ -67,6 +78,13 @@ if (process.argv.includes('--selftest')) {
   const want = ['## 2026-12-08 10:00 UTC USER\npull cheap_stack', 'CLAUDE\nPulled.', '[tool Bash] Pull: git pull', '[tool Edit] a.md\n  - old: foo\n  + new: bar','[… 100 more chars]', '[withheld', '[tool X] [withheld', 'SESSION SUMMARY'];
   for (const w of want) if (!d.includes(w)) { console.log(`FAIL: missing ${JSON.stringify(w)}\n${d}`); process.exit(1); }
   for (const bad of ['noise', 'skill body', 'subagent chatter', 'Hunter2', 's3cr3t', 'Abc123']) if (d.includes(bad)) { console.log(`FAIL: leaked ${bad}`); process.exit(1); }
+  // Long session: results shrink, the user's prompt stays whole.
+  const long = [{ type: 'user', message: { content: 'p'.repeat(3000) } },
+    ...Array.from({ length: 500 }, () => ({ type: 'user', message: { content: [{ type: 'tool_result', content: 'r'.repeat(1000) }] } }))];
+  const dl = digest(long);
+  if (!dl.startsWith('[Note: long session') || !dl.includes('p'.repeat(3000)) || dl.includes('r'.repeat(151)) || dl.length > MAX_CHARS) {
+    console.log(`FAIL: long-session shrink (${dl.length} chars)`); process.exit(1);
+  }
   console.log('selftest ok'); process.exit(0);
 }
 

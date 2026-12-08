@@ -82,6 +82,10 @@ function credentialsHint() {
   return 'a local file';
 }
 
+// Claude Code: what to block in a prompt, or null. A background agent's report arrives as a prompt; it was never
+// typed, and blocking it loses the report.
+const checkPrompt = p => (p.includes('#nosecretcheck') || p.startsWith('<task-notification>') ? null : findSecret(p));
+
 if (require.main !== module) { module.exports = { findSecret, agyUserMessages, checkAgy }; return; }
 
 if (process.argv[2] === '--selftest') {
@@ -119,11 +123,14 @@ if (process.argv[2] === '--selftest') {
   fs.writeFileSync(log, [step('password=Hunter2!x #nosecretcheck'), step('what next?')].join('\n'));
   assert(!checkAgy({ lastUserInput: 'what next?', transcriptPath: log }), 'agy: #nosecretcheck on the earlier message');
   assert(!checkAgy({ lastUserInput: 'hi', transcriptPath: path.join(tmp, 'missing.jsonl') }), 'agy: missing log fails open');
+  assert(checkPrompt('my password=Hunter2!x'), 'typed prompt with a secret is blocked');
+  assert(!checkPrompt('<task-notification>\nreview quotes password=Hunter2!x'), 'agent report passes');
+  assert(!checkPrompt('password=Hunter2!x #nosecretcheck'), '#nosecretcheck passes');
   fs.rmSync(tmp, { recursive: true, force: true });
   for (const s of ['pass_'.repeat(40000), 'a-'.repeat(100000), 'x:'.repeat(100000)]) {   // no slow worst case
     const t0 = Date.now(); findSecret(s); assert(Date.now() - t0 < 1000, 'slow input: ' + s.slice(0, 6));
   }
-  console.log(`selftest ok (${hits.length} blocked, ${misses.length} passed, 6 agy cases)`);
+  console.log(`selftest ok (${hits.length} blocked, ${misses.length} passed, 6 agy cases, 3 prompt cases)`);
   return;
 }
 
@@ -148,9 +155,7 @@ process.stdin.on('data', d => raw += d).on('end', () => {
       return;
     }
     const prompt = String(payload.prompt || '');                                     // Claude Code
-    // A background agent's report arrives as a prompt; it was never typed, and blocking it loses the report.
-    if (prompt.includes('#nosecretcheck') || prompt.startsWith('<task-notification>')) return;
-    const what = findSecret(prompt);
+    const what = checkPrompt(prompt);
     if (!what) return;
     process.stdout.write(JSON.stringify({
       decision: 'block',

@@ -19,6 +19,9 @@
 ## Session notes (wrap skill)
 - Where state lives: {{NOTES_PLACES}}
 - State line to keep: {{STATE_LINE}}
+<!-- Optional, needs the gemini skill: after each save Gemini 4 Neon explains the whole session (sent to Google).
+- Gemini walkthrough: yes, except <projects whose data must not leave the machine>
+-->
 
 ## Time tracking (wrap skill)
 - {{TIME_TRACKING}}
